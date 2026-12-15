@@ -862,6 +862,10 @@ const DEFAULT_PRICES = {
 };
 
 const FABRIC_SUPPLY_FEE = 60; // SAR minimum added when we provide fabric
+// The sheet gets the quantity in M3. true = G11/G12 is the price for ALL pieces,
+// so the page divides it by the quantity to get the price per piece.
+// Must match SHEET_PRICE_INCLUDES_QTY in Fixes.gs.
+const SHEET_PRICE_INCLUDES_QTY = true;
 
 // ═══════════════════════════════════════════════
 // STATE
@@ -875,6 +879,8 @@ const colors   = [];
 let _saveMode    = 'new';   // 'new' | 'update'
 let _existingRef = '';      // ref number when editing
 let _recordsMode = 'edit';  // 'edit' | 'invFromQuote'
+let _loadedDocType = '';    // doc type of the record being edited
+let _invFromQuote  = false; // true after loading a quote to make an invoice
 let _allRecords  = [];      // loaded records list
 let _recordsPage = 0;       // pagination
 let _calType     = 'greg';  // 'greg' | 'hijri'
@@ -1379,7 +1385,8 @@ function calcEmbroideryFromSheet(idx) {
     .withSuccessHandler(function(result) {
       hideLoading();
       // result = { base, discounted }
-      const unitPrice = useDiscount ? (result.discounted || 0) : (result.base || 0);
+      const sheetPrice = useDiscount ? (result.discounted || 0) : (result.base || 0);
+      const unitPrice  = SHEET_PRICE_INCLUDES_QTY ? sheetPrice / qty : sheetPrice;
       const priceEl = document.getElementById('e-price-'+idx);
       if (priceEl) {
         priceEl.value = unitPrice.toFixed(2);
@@ -1489,15 +1496,15 @@ function collectItem(idx) {
 // ═══════════════════════════════════════════════
 function buildTotal() {
   const name = document.getElementById('clientName').value.trim();
-  if (!name) { showError(t('err_name')); return; }
+  if (!name) { showError(t('err_name')); return false; }
   const phone = document.getElementById('phone').value.trim();
   if (phone) {
     const pres = normalizeSaudiPhone(phone);
-    if (!pres.ok) { showError(t('err_phone')); return; }
+    if (!pres.ok) { showError(t('err_phone')); return false; }
     document.getElementById('phone').value = pres.value; // normalize in place
   }
   const cards = document.querySelectorAll('[id^="item-card-"]');
-  if (!cards.length) { showError(t('err_noItems')); return; }
+  if (!cards.length) { showError(t('err_noItems')); return false; }
 
   hideMessages();
 
@@ -1521,6 +1528,7 @@ function buildTotal() {
   document.getElementById('totalBlock').classList.add('visible');
   document.getElementById('pdfBtn').disabled = false;
   document.getElementById('waBtn').disabled  = false;
+  return true;
 }
 
 // ═══════════════════════════════════════════════
@@ -1557,6 +1565,9 @@ let _modalAction = 'download';
 let _docType     = 'quote';
 
 function openDocModal(action) {
+  // Same checks as Confirmation, and saves any card still open,
+  // so the PDF always matches what is on screen
+  if (!buildTotal()) return;
   _modalAction = action;
   document.getElementById('docModal').classList.add('open');
   const goBtn = document.getElementById('modalGoBtn');
@@ -1572,7 +1583,8 @@ function openDocModal(action) {
     _saveMode = 'new';
   }
 
-  selectDoc('quote');
+  // Invoice made from a quote opens on Invoice; an edit opens on its own type
+  selectDoc(_invFromQuote ? 'invoice' : (_existingRef && _loadedDocType === 'invoice' ? 'invoice' : 'quote'));
 }
 function closeDocModal() { document.getElementById('docModal').classList.remove('open'); }
 function selectDoc(type) {
@@ -1684,6 +1696,10 @@ function triggerDownload(b64, filename) {
 // ═══════════════════════════════════════════════
 // HELPERS
 // ═══════════════════════════════════════════════
+function escHtml(v) {
+  return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
 function fmt(n) { return Number(n).toLocaleString('en-SA', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
 function showError(msg) { const el=document.getElementById('errorMsg'); el.textContent=msg; el.classList.add('visible'); el.scrollIntoView({behavior:'smooth',block:'nearest'}); }
 function showSuccess(msg) { const el=document.getElementById('successMsg'); el.textContent=msg; el.classList.add('visible'); }
@@ -1754,6 +1770,11 @@ function selectSaveMode(mode) {
 function clearEditing() {
   _existingRef = '';
   _saveMode = 'new';
+  _loadedDocType = '';
+  _invFromQuote = false;
+  // don't carry an old quote reference / deposit into the next document
+  const qr = document.getElementById('quoteRef'); if (qr) qr.value = '';
+  const dp = document.getElementById('depositPaid'); if (dp) dp.value = '';
   document.getElementById('editingBanner').style.display = 'none';
 }
 function showEditingBanner(ref) {
@@ -1799,18 +1820,11 @@ function openRecordsModal(mode) {
   google.script.run
     .withSuccessHandler(function(records) {
       _allRecords = records || [];
-      // TEMP DEBUG: show what came back
-      if (!records || records.length === 0) {
-        listEl.innerHTML = '<div class="records-empty">DEBUG: server returned ' +
-          (records === null ? 'null' : (records === undefined ? 'undefined' : (records.length + ' records'))) +
-          ' in ' + (Date.now()-t0) + 'ms<br>filterType=' + filterType + '</div>';
-        return;
-      }
-      renderRecords();
+      renderRecords(); // shows "No documents found" when empty
     })
     .withFailureHandler(function(err) {
-      listEl.innerHTML = '<div class="records-empty" style="color:#c0392b;">DEBUG ERROR:<br>' +
-        (err && err.message ? err.message : String(err)) + '</div>';
+      listEl.innerHTML = '<div class="records-empty" style="color:#c0392b;">' +
+        escHtml(err && err.message ? err.message : String(err)) + '</div>';
     })
     .getServicesRecords(filterType);
 }
@@ -1854,10 +1868,10 @@ function renderRecords() {
   pageItems.forEach(r => {
     const badgeClass = r.docType === 'invoice' ? 'invoice' : 'quote';
     const badgeText  = r.docType === 'invoice' ? (lang==='ar'?'فاتورة':'Invoice') : (lang==='ar'?'عرض سعر':'Quote');
-    html += `<div class="record-row" onclick="loadRecord('${String(r.ref).replace(/'/g,"\\'")}')">
+    html += `<div class="record-row" data-ref="${escHtml(r.ref)}" onclick="loadRecord(this.dataset.ref)">
       <div class="record-info">
-        <div class="record-ref">${r.ref}</div>
-        <div class="record-meta">${r.client || '—'} · ${r.date} · SAR ${fmt(r.grandTotal||0)}</div>
+        <div class="record-ref">${escHtml(r.ref)}</div>
+        <div class="record-meta">${escHtml(r.client || '—')} · ${escHtml(r.date)} · SAR ${fmt(r.grandTotal||0)}</div>
       </div>
       <span class="record-badge ${badgeClass}">${badgeText}</span>
     </div>`;
@@ -1940,6 +1954,7 @@ function applyRecordToForm(payload, ref) {
         (it.description||'') + (it.tier ? ' · ' + it.tier : '') + (it.qty > 1 ? ' × '+it.qty : '')
         + (it.fabricSupply === 'us' ? ' · ' + t('fabricByUs') : '');
       document.getElementById('locked-price-'+idx).textContent = 'SAR ' + fmt(it.lineTotal||0);
+      fillCardFromItem(idx, it); // so "Edit" opens with this item's values, not defaults
     });
   }
 
@@ -1947,19 +1962,23 @@ function applyRecordToForm(payload, ref) {
   const isInvFromQuote = _recordsMode === 'invFromQuote';
   if (isInvFromQuote) {
     // Creating a NEW invoice from a quote — set quote ref, force new save, doc=invoice
-    _existingRef = '';
-    _saveMode = 'new';
-    // Pre-fill quote reference for the invoice
-    setTimeout(() => {
-      const qr = document.getElementById('quoteRef');
-      if (qr) qr.value = ref;
-    }, 100);
     clearEditing();
+    _invFromQuote = true;
+    const qr = document.getElementById('quoteRef');
+    if (qr) qr.value = ref;
+    const dp = document.getElementById('depositPaid');
+    if (dp) dp.value = payload.depositPaid || '';
     showSuccess(lang==='ar' ? 'تم تحميل عرض السعر. اضغط تحميل PDF واختر فاتورة.' : 'Quote loaded. Tap Download PDF and choose Invoice.');
   } else {
     // Editing existing — enable update mode
+    clearEditing();
     _existingRef = ref;
     _saveMode = 'update';
+    _loadedDocType = payload.docType || 'quote';
+    const qr = document.getElementById('quoteRef');
+    if (qr) qr.value = payload.quoteRef || '';
+    const dp = document.getElementById('depositPaid');
+    if (dp) dp.value = payload.depositPaid || '';
     showEditingBanner(ref);
   }
 
@@ -1967,6 +1986,47 @@ function applyRecordToForm(payload, ref) {
   document.getElementById('pdfBtn').disabled = false;
   document.getElementById('waBtn').disabled  = false;
   window.scrollTo({ top:0, behavior:'smooth' });
+}
+
+// Put a saved item's values back into its card's form fields
+function fillCardFromItem(idx, it) {
+  const both = k => [T.en[k], T.ar[k]];
+  const keyFor = (label, map) => {
+    for (const key in map) if (both(map[key]).indexOf(label) !== -1) return key;
+    return null;
+  };
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = v; };
+  let svc = 'tailoring';
+  if (both('svcTab_e').indexOf(it.serviceType) !== -1) svc = 'embroidery';
+  else if (both('svcTab_a').indexOf(it.serviceType) !== -1) svc = 'alteration';
+  setServiceTab(idx, svc);
+  const key = svc === 'tailoring' ? 't' : svc === 'embroidery' ? 'e' : 'a';
+
+  if (svc === 'tailoring') {
+    setVal('t-garment-'+idx, keyFor(it.description, { abaya:'garment_abaya', evening_dress:'garment_evening', wedding_dress:'garment_wedding', other:'garment_other' }) || 'other');
+    const tier = keyFor(it.tier, { simple:'tier_simple', medium:'tier_medium', luxury:'tier_luxury' });
+    if (tier) setVal('t-tier-'+idx, tier);
+  } else if (svc === 'alteration') {
+    setVal('a-type-'+idx, keyFor(it.description, { hem_length:'alt_hem', size_adjustment:'alt_size', sleeve_adjustment:'alt_sleeve', shoulder_adjustment:'alt_shoulder', zipper:'alt_zipper', waist_adjustment:'alt_waist', other:'alt_other' }) || 'other');
+    const fab = keyFor(it.tier, { plain:'fab_plain', light:'fab_light', medium:'fab_medium', heavy:'fab_heavy' });
+    if (fab) setVal('a-fabric-'+idx, fab);
+  } else {
+    setDurTab(idx, it.inputType === 'stitches' ? 'stitches' : 'duration');
+    setVal('e-duration-'+idx, it.duration || '');
+    setVal('e-stitches-'+idx, it.stitches || '');
+    setVal('e-height-'+idx, it.height || '');
+    setVal('e-width-'+idx, it.width || '');
+    setVal('e-colors-'+idx, it.colors || 5);
+    setVal('e-fabric-'+idx, it.fabricCost || '');
+  }
+  setVal(key+'-qty-'+idx, it.qty || 1);
+  setVal(key+'-notes-'+idx, it.notes || '');
+  setVal(key+'-fabsupply-'+idx, it.fabricSupply === 'us' ? 'us' : 'client');
+  const priceEl = document.getElementById(key+'-price-'+idx);
+  if (priceEl) { priceEl.value = it.unitPrice || 0; priceEl.dataset.edited = '1'; } // keep the saved price
+  updateSliderLabel(idx);
+  // re-run to show/hide the right fields; the saved price is kept (marked as edited)
+  if (svc === 'embroidery') refreshTotal(idx, svc); else autoFillPrice(idx, svc);
 }
 
 document.getElementById('recordsModal').addEventListener('click', function(e) {
@@ -2087,8 +2147,25 @@ document.getElementById('dateModal').addEventListener('click', function(e) {
   if (e.target === this) closeDatePicker();
 });
 
-// Client-side Hijri conversion (Kuwaiti algorithm — matches Umm al-Qura closely)
+// Hijri date: Umm al-Qura calendar (official in Saudi Arabia) when the phone supports it,
+// otherwise the older Kuwaiti algorithm below
+let _hijriFmt = null;
+try {
+  _hijriFmt = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn',
+    { timeZone:'UTC', year:'numeric', month:'numeric', day:'numeric' });
+} catch (e) { _hijriFmt = null; }
 function gregToHijriJS(gy, gm, gd) {
+  if (_hijriFmt && _hijriFmt.formatToParts) {
+    try {
+      const parts = _hijriFmt.formatToParts(new Date(Date.UTC(gy, gm - 1, gd, 12)));
+      const get = ty => { const p = parts.find(x => x.type === ty); return p ? parseInt(p.value, 10) : NaN; };
+      const r = { year:get('year'), month:get('month'), day:get('day') };
+      if (r.year > 1300 && r.month >= 1 && r.month <= 12 && r.day >= 1) return r;
+    } catch (e) { /* fall back */ }
+  }
+  return gregToHijriKuwaiti(gy, gm, gd);
+}
+function gregToHijriKuwaiti(gy, gm, gd) {
   // gm 1-based
   let jd = intPart((1461 * (gy + 4800 + intPart((gm - 14) / 12))) / 4)
          + intPart((367 * (gm - 2 - 12 * intPart((gm - 14) / 12))) / 12)
