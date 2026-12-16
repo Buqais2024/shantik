@@ -127,6 +127,33 @@ body.ar .section-label {
 .ar .locked-desc { font-family: var(--f-arabic); font-size: 15px; }
 .locked-price { font-size: 14px; color: var(--gold-deep); font-weight: 400; margin-top: 2px; }
 
+/* ── Service card header with actions ── */
+.card-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--gold-pale);
+}
+.card-service-num {
+  font-size: 11px; color: var(--smoke); letter-spacing: 0.08em;
+  text-transform: uppercase; font-weight: 500;
+}
+.ar .card-service-num { font-family: var(--f-arabic); letter-spacing: 0; font-size: 12px; }
+.card-service-actions {
+  display: flex; gap: 6px;
+}
+.card-action-btn {
+  padding: 7px 12px; border: 1.2px solid var(--gold-pale);
+  border-radius: 5px; background: var(--ivory); color: var(--charcoal);
+  font-size: 11px; font-family: var(--f-body); cursor: pointer;
+  transition: all 0.12s; -webkit-tap-highlight-color: transparent;
+}
+.ar .card-action-btn { font-family: var(--f-arabic); font-size: 12px; }
+.card-action-btn:active { background: var(--gold-tint); border-color: var(--gold); }
+.card-action-btn.del {
+  color: #c0392b; border-color: #f5c6c6;
+  padding: 6px 8px; font-size: 14px; border: none;
+}
+.card-action-btn.del:active { background: #fff0f0; }
+
 /* ── Kebab menu (⋯) ── */
 .card-menu-wrap {
   position: absolute; top: 14px; inset-inline-end: 14px; z-index: 10;
@@ -198,17 +225,27 @@ textarea { resize: vertical; min-height: 60px; }
 .price-row .line-total { font-size: 13px; color: var(--gold-deep); font-weight: 400; white-space: nowrap; flex-shrink: 0; }
 
 /* ── Service / toggle tabs ── */
-.svc-tabs { display: flex; border: 1px solid var(--gold-pale); border-radius: 6px; overflow: hidden; margin-bottom: 14px; }
+.svc-tabs {
+  display: flex; border: 1px solid var(--gold-pale); border-radius: 6px;
+  overflow: hidden; margin-bottom: 14px; background: var(--ivory);
+}
 .svc-tab {
-  flex: 1; padding: 12px 8px; text-align: center; font-size: 13px;
-  color: var(--charcoal); cursor: pointer; background: var(--ivory);
-  border: none; border-right: 1px solid var(--gold-pale); font-family: var(--f-body); line-height: 1.3;
-  transition: background 0.15s, color 0.15s; -webkit-tap-highlight-color: transparent; font-weight: 400;
+  flex: 1; padding: 12px 8px; text-align: center; font-size: 12px;
+  color: var(--charcoal); cursor: pointer; background: transparent;
+  border: none; border-right: 1px solid var(--gold-pale); font-family: var(--f-body);
+  line-height: 1.4; transition: all 0.15s; -webkit-tap-highlight-color: transparent;
+  font-weight: 400;
+}
+.svc-tab-label { display: block; }
+.svc-tab-count {
+  display: inline-block; margin-inline-start: 2px; font-size: 10px;
+  color: var(--smoke);
 }
 .svc-tab:last-child { border-right: none; }
-.ar .svc-tab { font-family: var(--f-arabic); font-size: 14px; border-right: none; border-left: 1px solid var(--gold-pale); }
+.ar .svc-tab { font-family: var(--f-arabic); font-size: 13px; border-right: none; border-left: 1px solid var(--gold-pale); }
 .ar .svc-tab:last-child { border-left: none; }
-.svc-tab.active { background: var(--obsidian); color: var(--gold); }
+.svc-tab.active { background: var(--obsidian); color: var(--gold); border-color: var(--obsidian); }
+.svc-tab.active .svc-tab-count { color: var(--gold-pale); }
 .toggle-tabs { display: flex; border: 1px solid var(--gold-pale); border-radius: 6px; overflow: hidden; margin-bottom: 12px; }
 .toggle-tab {
   flex: 1; padding: 11px 8px; text-align: center; font-size: 13px;
