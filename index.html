@@ -332,6 +332,40 @@ input[type="range"]::-webkit-slider-thumb {
 .total-vat { font-size: 12px; color: var(--smoke); margin-top: 6px; }
 .ar .total-vat { font-family: var(--f-arabic); }
 
+/* ── Bottom Action Bar ── */
+.bottom-action-bar {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: var(--obsidian); border-top: 1px solid var(--gold-pale);
+  padding: 10px 16px 12px; display: flex; align-items: center;
+  justify-content: space-between; gap: 10px; z-index: 95;
+}
+.bottom-action-left {
+  display: flex; gap: 8px; align-items: center; flex: 1;
+}
+.btn-pdf-download {
+  background: var(--gold); color: var(--obsidian);
+  border: none; padding: 10px 14px; border-radius: 6px;
+  font-family: var(--f-body); font-size: 12px; font-weight: 500;
+  cursor: pointer; transition: all 0.15s; -webkit-tap-highlight-color: transparent;
+  display: flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.ar .btn-pdf-download { font-family: var(--f-arabic); }
+.btn-pdf-download:active { opacity: 0.85; }
+.btn-chat-icon {
+  background: none; border: none; color: var(--gold);
+  font-size: 18px; width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.total-price {
+  display: flex; align-items: center; gap: 2px;
+  font-family: var(--f-display); font-style: italic;
+  font-size: 20px; color: var(--gold); font-weight: 400;
+}
+.total-price-currency {
+  font-size: 11px; color: var(--smoke);
+}
+
 /* ── Messages ── */
 .msg { padding: 12px 14px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; display: none; }
 .msg.visible { display: block; }
@@ -2247,5 +2281,18 @@ addItem();
   if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js'); });
 })();
 </script>
+
+<!-- Bottom Action Bar -->
+<div class="bottom-action-bar" id="bottomActionBar" style="display:none;">
+  <div class="bottom-action-left">
+    <button class="btn-pdf-download" onclick="downloadPDF()" data-en="Download PDF" data-ar="تحميل PDF">📄 Download PDF</button>
+    <button class="btn-chat-icon" onclick="alert('Chat')" title="Chat">💬</button>
+  </div>
+  <div class="total-price">
+    <span id="bottomTotalAmount">0</span>
+    <span class="total-price-currency" data-en="SAR" data-ar="ريال">ريال</span>
+  </div>
+</div>
+
 </body>
 </html>
