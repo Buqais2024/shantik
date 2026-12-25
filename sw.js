@@ -3,10 +3,12 @@
 // - Google Fonts: cached so the app looks right offline.
 // - Apps Script API calls are never cached (always live).
 // Bump VERSION whenever you change index.html so phones pick it up.
-const VERSION = "shantik-v9";
+const VERSION = "shantik-v10";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png",
-  "./apple-touch-icon.png", "./favicon-32.png"];
+  "./apple-touch-icon.png", "./favicon-32.png",
+  "./pdf/engine.js", "./pdf/shaper.js", "./pdf/harfbuzz.js", "./pdf/harfbuzz.wasm",
+  "./pdf/n4.ttf", "./pdf/n7.ttf", "./pdf/d4.ttf", "./pdf/d7.ttf", "./pdf/r4.ttf", "./pdf/r7.ttf", "./pdf/t4.ttf"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
